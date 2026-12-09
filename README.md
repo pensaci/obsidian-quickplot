@@ -10,7 +10,7 @@ All you do is open a `plot` code block, type one expression per line, and get a 
 
 |               Functions               |                Points and vertical lines                |
 | :-------------------------------------------------: | :--------------------------------------------: |
-|  <img src="imgs/f2.png" width="90%"/>   | <img src="imgs/f3.png" width="90%"/> |
+|  <img src="imgs/f8.png" width="90%"/>   | <img src="imgs/f3.png" width="90%"/> |
 |               Areas and sets               |                Parametric curves                |
 | <img src="imgs/f6.png" width="90%"/> |  <img src="imgs/f5.png" width="90%"/>  |
 
@@ -99,6 +99,34 @@ x = 4 [gray, dashed, "x = 4"]
   </tbody>
 </table>
 
+### Piecewise Functions & Discontinuities
+Restrict any explicit function to an interval $[a, b]$ with `x: a..b` inside square brackets, and pair it with `(x, y) [open]` to render hollow endpoints for jump or removable discontinuities:
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">Snippet</th>
+      <th align="center">Result</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="left">
+<pre><code class="language-plot">&#96;&#96;&#96;plot
+range: [-4, 4, -2, 5]
+0 [blue, x: -4..0, "f(x)"]
+x^2 + 1 [blue, x: 0..4]
+(0, 0) [blue]
+(0, 1) [blue, open]
+&#96;&#96;&#96;</code></pre>
+      </td>
+      <td align="center">
+        <img src="imgs/f7.png" width="90%"/>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
 ### Areas & Sets (`area`)
 `area()` draws a shaded region between two $x$-bounds (`a` and `b`, which can also be expressions like `-pi/2` or `sqrt(2)`). It accepts either **3 arguments** (between one curve and the $x$-axis) or **4 arguments** (trapped between two curves, in either order):
 
@@ -173,6 +201,8 @@ Add optional modifiers inside square brackets `[...]` at the end of any line, in
 | **Custom label** | Text in quotes (`"..."`) placed automatically near the curve/point | `x^2 + 2x ["f(x)"]` |
 | **Auto label** | `label` uses the expression itself as the label | `cos(x) [label]` |
 | **Label position** | `at: <x>` anchors the label at a specific $x$-coordinate | `x^2 ["f(x)", at: -2]` |
+| **Domain restriction** | `x: a..b` restricts a function to $[a, b]$ | `x^2 + 1 [x: 0..4]` |
+| **Open point** | `open` renders a hollow circle for excluded endpoints | `(0, 1) [blue, open]` |
 
 ## Axes & Extra Features
 

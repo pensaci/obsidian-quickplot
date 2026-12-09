@@ -114,8 +114,10 @@ interface ParsedItem {
 	labelAtX?: number;
 	fn?: EvalFunction;
 	fn2?: EvalFunction;
+	domainRange?: [number, number];
 	areaRange?: [number, number];
 	point?: { x: number; y: number };
+	pointOpen?: boolean;
 	vlineX?: number;
 	paramX?: EvalFunction;
 	paramY?: EvalFunction;
@@ -321,6 +323,8 @@ export default class QuickPlotPlugin extends Plugin {
 		let explicitColor: string | undefined = undefined;
 		let lineStyle: LineStyle = this.settings.defaultLineStyle;
 		let paramRange: [number, number] = [0, 2 * Math.PI];
+		let domainRange: [number, number] | undefined = undefined;
+		let pointOpen = false;
 		let label: string | undefined = undefined;
 		let autoLabelRequested = false;
 		let labelAtX: number | undefined = undefined;
@@ -340,6 +344,7 @@ export default class QuickPlotPlugin extends Plugin {
 			for (const token of tokens) {
 				const lower = token.toLowerCase();
 				const tRangeMatch = lower.match(/^t\s*:\s*(.+)\.\.(.+)$/);
+				const xRangeMatch = lower.match(/^x\s*:\s*(.+)\.\.(.+)$/);
 				const atMatch = lower.match(/^at\s*:\s*(.+)$/);
 
 				if (tRangeMatch) {
@@ -348,6 +353,14 @@ export default class QuickPlotPlugin extends Plugin {
 					if (Number.isFinite(t0) && Number.isFinite(t1) && t0 < t1) {
 						paramRange = [t0, t1];
 					}
+				} else if (xRangeMatch) {
+					const x0 = Number(compile(this.normalizeExpression(xRangeMatch[1])).evaluate());
+					const x1 = Number(compile(this.normalizeExpression(xRangeMatch[2])).evaluate());
+					if (Number.isFinite(x0) && Number.isFinite(x1) && x0 < x1) {
+						domainRange = [x0, x1];
+					}
+				} else if (lower === "open") {
+					pointOpen = true;
 				} else if (atMatch) {
 					const ax = Number(compile(this.normalizeExpression(atMatch[1])).evaluate());
 					if (Number.isFinite(ax)) {
@@ -463,6 +476,7 @@ export default class QuickPlotPlugin extends Plugin {
 						label,
 						labelAtX,
 						point: { x: px, y: py },
+						pointOpen,
 					};
 				}
 			}
@@ -502,6 +516,7 @@ export default class QuickPlotPlugin extends Plugin {
 			label,
 			labelAtX,
 			fn: compiled,
+			domainRange,
 		};
 	}
 
@@ -594,48 +609,59 @@ export default class QuickPlotPlugin extends Plugin {
 					}
 				}
 			} else if (item.kind === "function" && item.fn) {
-				const scanMin = -60;
-				const scanMax = 60;
-				const step = 0.05;
-				const n = Math.floor((scanMax - scanMin) / step);
+				if (item.domainRange) {
+					const [a, b] = item.domainRange;
+					interestX.push(a, b);
+					const steps = 120;
+					for (let i = 0; i <= steps; i++) {
+						const x = a + ((b - a) * i) / steps;
+						const y = this.safeEval(item.fn, { x });
+						if (y !== null && Math.abs(y) <= 100) interestY.push(y);
+					}
+				} else {
+					const scanMin = -60;
+					const scanMax = 60;
+					const step = 0.05;
+					const n = Math.floor((scanMax - scanMin) / step);
 
-				const extrema: Array<{ x: number; y: number }> = [];
-				let yPrev2: number | null = null;
-				let yPrev1: number | null = null;
-				let xPrev1 = scanMin;
+					const extrema: Array<{ x: number; y: number }> = [];
+					let yPrev2: number | null = null;
+					let yPrev1: number | null = null;
+					let xPrev1 = scanMin;
 
-				for (let i = 0; i <= n; i++) {
-					const x = scanMin + i * step;
-					const y = this.safeEval(item.fn, { x });
+					for (let i = 0; i <= n; i++) {
+						const x = scanMin + i * step;
+						const y = this.safeEval(item.fn, { x });
 
-					if (y !== null && yPrev1 !== null && yPrev2 !== null) {
-						const d1 = yPrev1 - yPrev2;
-						const d2 = y - yPrev1;
-						if (
-							d1 * d2 <= 0 &&
-							!(d1 === 0 && d2 === 0) &&
-							Math.abs(d1) < 2.5 &&
-							Math.abs(d2) < 2.5 &&
-							Math.abs(yPrev1) <= 80
-						) {
-							extrema.push({ x: xPrev1, y: yPrev1 });
+						if (y !== null && yPrev1 !== null && yPrev2 !== null) {
+							const d1 = yPrev1 - yPrev2;
+							const d2 = y - yPrev1;
+							if (
+								d1 * d2 <= 0 &&
+								!(d1 === 0 && d2 === 0) &&
+								Math.abs(d1) < 2.5 &&
+								Math.abs(d2) < 2.5 &&
+								Math.abs(yPrev1) <= 80
+							) {
+								extrema.push({ x: xPrev1, y: yPrev1 });
+							}
 						}
+
+						yPrev2 = yPrev1;
+						yPrev1 = y;
+						xPrev1 = x;
 					}
 
-					yPrev2 = yPrev1;
-					yPrev1 = y;
-					xPrev1 = x;
-				}
-
-				const isOscillating = extrema.length >= 4;
-				for (const pt of extrema) {
-					if (isOscillating) {
-						if (pt.x >= this.settings.defaultXMin && pt.x <= this.settings.defaultXMax) {
+					const isOscillating = extrema.length >= 4;
+					for (const pt of extrema) {
+						if (isOscillating) {
+							if (pt.x >= this.settings.defaultXMin && pt.x <= this.settings.defaultXMax) {
+								interestY.push(pt.y);
+							}
+						} else {
+							interestX.push(pt.x);
 							interestY.push(pt.y);
 						}
-					} else {
-						interestX.push(pt.x);
-						interestY.push(pt.y);
 					}
 				}
 			}
@@ -891,7 +917,7 @@ export default class QuickPlotPlugin extends Plugin {
 			const dashArray = this.getDashArray(item.lineStyle, this.settings.strokeWidth);
 
 			if (item.kind === "function" && item.fn) {
-				const d = this.sampleFunctionPath(item.fn, bounds, toSvgX, toSvgY);
+				const d = this.sampleFunctionPath(item.fn, bounds, toSvgX, toSvgY, item.domainRange);
 				if (d) {
 					const path = document.createElementNS(ns, "path");
 					path.setAttribute("d", d);
@@ -943,7 +969,13 @@ export default class QuickPlotPlugin extends Plugin {
 				circle.setAttribute("cx", toSvgX(item.point.x).toFixed(1));
 				circle.setAttribute("cy", toSvgY(item.point.y).toFixed(1));
 				circle.setAttribute("r", String(this.settings.strokeWidth * 1.7));
-				circle.setAttribute("fill", item.color);
+				if (item.pointOpen) {
+					circle.setAttribute("fill", haloColor);
+					circle.setAttribute("stroke", item.color);
+					circle.setAttribute("stroke-width", String(this.settings.strokeWidth));
+				} else {
+					circle.setAttribute("fill", item.color);
+				}
 				plotGroup.appendChild(circle);
 			}
 		}
@@ -1096,8 +1128,13 @@ export default class QuickPlotPlugin extends Plugin {
 				}
 			}
 
-			const rightLimit = bounds.xMax - xSpan * 0.06;
-			const leftLimit = bounds.xMin + xSpan * 0.06;
+			let rightLimit = bounds.xMax - xSpan * 0.06;
+			let leftLimit = bounds.xMin + xSpan * 0.06;
+			if (item.domainRange) {
+				leftLimit = Math.max(bounds.xMin, item.domainRange[0]);
+				rightLimit = Math.min(bounds.xMax, item.domainRange[1]);
+				if (leftLimit >= rightLimit) return null;
+			}
 			const yLow = bounds.yMin + ySpan * 0.1;
 			const yHigh = bounds.yMax - ySpan * 0.1;
 			const steps = 500;
@@ -1219,10 +1256,15 @@ export default class QuickPlotPlugin extends Plugin {
 		fn: EvalFunction,
 		bounds: AxisBounds,
 		toSvgX: (mx: number) => number,
-		toSvgY: (my: number) => number
+		toSvgY: (my: number) => number,
+		domainRange?: [number, number]
 	): string {
+		const startX = domainRange ? Math.max(bounds.xMin, domainRange[0]) : bounds.xMin;
+		const endX = domainRange ? Math.min(bounds.xMax, domainRange[1]) : bounds.xMax;
+		if (startX >= endX) return "";
+
 		const samples = 2400;
-		const xSpan = bounds.xMax - bounds.xMin;
+		const xSpan = endX - startX;
 		const ySpan = bounds.yMax - bounds.yMin;
 		const dx = xSpan / samples;
 		const padY = ySpan * 0.1;
@@ -1233,7 +1275,7 @@ export default class QuickPlotPlugin extends Plugin {
 		let prevInBounds = false;
 
 		for (let i = 0; i <= samples; i++) {
-			const x = bounds.xMin + i * dx;
+			const x = i === samples ? endX : startX + i * dx;
 			const y = this.safeEval(fn, { x });
 
 			if (y === null) {
